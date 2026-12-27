@@ -120,12 +120,17 @@ def main():
             check(f'synthetic installer ({kind} cpio) yields the stock image',
                   F.stock_from(xar(gzip.compress(arch(files_s)))) == stock)
         with tempfile.TemporaryDirectory() as d:
+            app = os.path.join(d, 'Updater.app', 'Contents', 'Resources'); os.makedirs(app)
+            for n, data in (('other.bin', fake), ('AD41_stock.bin', stock)):
+                with open(os.path.join(app, n), 'wb') as f: f.write(data)
+            check('an updater .app folder yields the stock image', F.stock_from(F.read_source(os.path.dirname(os.path.dirname(app)))) == stock)
+        with tempfile.TemporaryDirectory() as d:
             old = os.environ.get('OPENMPK4_HOME'); os.environ['OPENMPK4_HOME'] = d
             try:
                 path = F.store(stock)
                 check('stored in the cache, where the lookup finds it',
-                      path == os.path.join(d, L.STOCK_NAME) and open(path, 'rb').read() == stock and
-                      L.stock_candidates()[-1] == path)
+                      path == os.path.join(d, L.stock_name(stock)) and open(path, 'rb').read() == stock and
+                      path in L.stock_candidates())
                 ok, e = refused(lambda: F.store(bytes(bad)), 'refusing to store')
                 check('a damaged image is never stored', ok, e)
             finally:

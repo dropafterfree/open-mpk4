@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Get Akai's stock MPK mini IV firmware image (v1.41) onto this computer, verified. Touches no device.
+"""Get Akai's stock MPK mini IV firmware image (v1.41 or v1.43) onto this computer, verified. Touches no device.
 
   python3 tools/fetch_stock.py                   # download only the firmware piece of Akai's public installer
   python3 tools/fetch_stock.py --from-file FILE  # use a file you already have (no network)
+  python3 tools/fetch_stock.py --from-file 'MPK mini IV Firmware Updater For Firmware 01.43 (Updater 1.0.15).dmg'
   python3 tools/fetch_stock.py --check           # say whether a verified stock image is already here
 
 OPEN MPK4 images keep Akai's bootloader, its staged copy and the settings page byte for byte, so they are assembled
@@ -12,9 +13,14 @@ xar archive, so this tool reads only its table of contents and the ~80 KB firmwa
 checks the archive's own sha1 of each, unpacks the gzip cpio inside and keeps the one file whose sha256 is the pinned
 stock image (mpk4_layout.KNOWN_STOCK_IMAGE; its bootloader must also be a known genuine one).
 
-FILE may be the installer .pkg, its firmware member (FirmwareContent.pkg/Payload: gzip cpio), a cpio archive, or the
-stock .bin itself. The verified image is stored as mpk4_layout.cache_dir()/MPKminiIV_v1.41_stock.bin (~/.openmpk4,
-or $OPENMPK4_HOME), where mkimage, the flasher and the tests find it.
+The download is v1.41. For v1.43 take Akai's "MPK mini IV Firmware Updater For Firmware 01.43" (macOS .dmg, or the
+.app inside it, or the .bin in its Resources): the Studio Instrument Collection installer from 1.3.0.8 on carries no
+firmware.
+
+FILE may be the installer .pkg (one that has the firmware), its firmware member (FirmwareContent.pkg/Payload: gzip cpio),
+a cpio archive, an updater .dmg (macOS, mounted read-only for the read) or .app, or the stock .bin itself. The verified
+image is stored as mpk4_layout.cache_dir()/MPKminiIV_<version>_stock.bin (~/.openmpk4, or $OPENMPK4_HOME), where
+mkimage, the flasher and the tests find it; with both versions present the newest is used.
 """
 import argparse, gzip, hashlib, os, ssl, struct, subprocess, sys, tempfile, urllib.error, urllib.request, zlib
 import xml.etree.ElementTree as ET
@@ -100,7 +106,9 @@ def xar_member(read, suffix=FIRMWARE_MEMBER, name='Payload'):
     hits = [f for d in dirs for f in d.findall('file') if f.findtext('name') == name and f.find('data') is not None]
     if len(hits) != 1:
         raise FetchError(f'expected one {name} in a *{suffix} component, found {len(hits)} '
-                         f'(components: {", ".join(d.findtext("name") for d in dirs) or "none"})')
+                         f'(components: {", ".join(d.findtext("name") for d in dirs) or "none"})'
+                         + ('; this installer carries no firmware (Studio Instrument Collection 1.3.0.8 and later): '
+                            'use Akai\'s MPK mini IV Firmware Updater (.dmg) with --from-file' if suffix == FIRMWARE_MEMBER else ''))
     data = hits[0].find('data')
     off, length, size = (int(data.findtext(k)) for k in ('offset', 'length', 'size'))
     if not 0 < length <= MAX_MEMBER or not 0 < size <= MAX_MEMBER: raise FetchError(f'{name} size is implausible')
@@ -159,13 +167,37 @@ def stock_from(blob, depth=0):
     return blob
 
 
+def read_source(path):
+    """The bytes to look for the stock image in: the file itself, or for an updater .app folder (or a .dmg, macOS only,
+    mounted read-only for the read and always detached) the one .bin in it that is a pinned stock image."""
+    def from_folder(root):
+        found = []
+        for dp, _, names in os.walk(root):
+            for n in names:
+                if not n.lower().endswith('.bin'): continue
+                with open(os.path.join(dp, n), 'rb') as f: data = f.read(L.IMG_SIZE + 1)
+                if hashlib.sha256(data).hexdigest() in L.KNOWN_STOCK_IMAGE: found.append(data)
+        if not found: raise FetchError(f'no file in {path} is a pinned stock image')
+        return found[0]
+    if os.path.isdir(path): return from_folder(path)
+    if not path.lower().endswith('.dmg'):
+        with open(path, 'rb') as f: return f.read()
+    if sys.platform != 'darwin': raise FetchError('a .dmg can only be opened on macOS: copy the .bin out of its .app')
+    with tempfile.TemporaryDirectory(prefix='openmpk4-dmg-') as mnt:
+        p = subprocess.run(['hdiutil', 'attach', '-nobrowse', '-readonly', '-noverify', '-mountpoint', mnt, path],
+                           input=b'', capture_output=True, check=False)
+        if p.returncode: raise FetchError(f'could not open {path}: {p.stderr.decode(errors="replace").strip()}')
+        try: return from_folder(mnt)
+        finally: subprocess.run(['hdiutil', 'detach', '-quiet', mnt], capture_output=True, check=False)
+
+
 def store(img, folder=None):
     """Write the verified image into the cache (atomically) and return its path."""
     errs = L.stock_errors(img)
     if errs: raise FetchError('refusing to store: ' + '; '.join(errs))
     folder = folder or L.cache_dir()
     os.makedirs(folder, exist_ok=True)
-    path = os.path.join(folder, L.STOCK_NAME)
+    path = os.path.join(folder, L.stock_name(img))
     fd, tmp = tempfile.mkstemp(dir=folder, prefix='.stock-')
     with os.fdopen(fd, 'wb') as f: f.write(img)
     os.replace(tmp, path)
@@ -174,7 +206,7 @@ def store(img, folder=None):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--from-file', metavar='FILE', help='installer .pkg, its firmware Payload, a cpio, or the stock .bin')
+    ap.add_argument('--from-file', metavar='FILE', help='installer .pkg, its firmware Payload, a cpio, an updater .dmg/.app, or the stock .bin')
     ap.add_argument('--url', default=INSTALLER_URL, help='the installer to range-read (default: Akai\'s, see above)')
     ap.add_argument('--check', action='store_true', help='only report whether a verified stock image is present')
     a = ap.parse_args()
@@ -184,7 +216,7 @@ def main():
             print(f'stock image OK: {found[0]}' if found else 'no stock image yet: run python3 tools/fetch_stock.py')
             return 0 if found else 1
         if a.from_file:
-            with open(a.from_file, 'rb') as f: img = stock_from(f.read())
+            img = stock_from(read_source(a.from_file))
         else:
             print(f'reading the firmware piece of {a.url} (range requests: table of contents + ~80 KB)')
             img = stock_from(xar_member(http_reader(a.url)))

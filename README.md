@@ -50,7 +50,8 @@ You need Python 3.10+ and `python3 -m pip install mido python-rtmidi hidapi`.
 
 ```sh
 git clone https://github.com/giusmarci/open-mpk4.git && cd open-mpk4
-python3 tools/fetch_stock.py          # Akai's stock image, from Akai's own installer, verified (never shipped here)
+python3 tools/fetch_stock.py          # Akai's stock image (01.41), from Akai's own installer, verified (never shipped here)
+                                      # for 01.43: --from-file "MPK mini IV Firmware Updater For Firmware 01.43 ... .dmg"
 ```
 
 Get `openmpk4_<version>_app_package.bin` from [Releases](https://github.com/giusmarci/open-mpk4/releases), or build it

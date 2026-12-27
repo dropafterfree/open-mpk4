@@ -3,6 +3,12 @@
 Releases are named by the public version; the firmware version is what the bootloader screen and
 `mpk4_flash.py` show (OPEN MPK4 firmware is 40.xx, Akai's own is 01.xx).
 
+## Unreleased
+
+- Stock firmware 01.43 is supported as the base image alongside 01.41 (both pinned; the newest found is used). Akai's
+  Studio Instrument Collection installer from 1.3.0.8 no longer contains the firmware: `fetch_stock.py --from-file`
+  takes Akai's MPK mini IV Firmware Updater (.dmg or .app) instead, and says so when an installer has none.
+
 ## v1.0.0 (firmware 40.07)
 
 First public release.

@@ -46,7 +46,7 @@ def stock_checks(stock):
     print('stock image')
     check('stock passes every gate', L.validate(stock) == [], L.validate(stock))
     check('stock checksum matches trailer', struct.unpack_from('>H', stock, L.CHECKSUM)[0] == L.sum16(stock[:L.CHECKSUM]))
-    check('stock bootloader is a known one', L.KNOWN_STOCK_BOOT.get(L.boot_hash(stock)) == 'v1.41')
+    check('stock bootloader is a known one', L.KNOWN_STOCK_BOOT.get(L.boot_hash(stock)) in ('v1.41', 'v1.43'))
     for k, (got, want) in L.derive_from_bootloader(stock).items():
         check(f'bootloader code confirms {k} = {want:#010x}', got == want, f'code says {got:#010x}')
 
