@@ -355,6 +355,15 @@ run that only checks the image. If anything goes wrong: unplug, hold **SHIFT + U
 "Upgrade" and the flasher works. Back to Akai's firmware: `python3 tools/mpk4_flash.py flash stock --write`. A crash restarts the unit in
 update mode; a hang restarts the firmware (watchdog).
 
+**macOS still lists five "MPK mini IV" ports.** The unit has one MIDI port, "OPEN MPK4 MIDI Port" (its USB
+descriptors say so). But macOS saves every USB MIDI device in your CoreMIDI setup under its vendor/product/serial and
+re-applies it when the unit comes back, so a unit that ever ran Akai's firmware keeps showing Akai's five ports
+(MIDI, DAW, Plugin, Software Control, DIN) with the manufacturer "Akai Professional", even after the flash. Only the
+first has anything behind it: use "MPK mini IV MIDI Port" until it is cleared, and do not route to the others. To clear
+it, delete the device in Audio MIDI Setup (Window, Show MIDI Studio, select it, delete), unplug and replug the unit; it
+then appears as "OPEN MPK4 MIDI Port". Restarting MIDIServer alone does not clear it. Flashing Akai's firmware back
+(`flash stock`) makes macOS build the five-port entry again. The tools in this folder accept either name.
+
 ## 14. Decisions beyond the plan
 
 Choices this firmware makes beyond its original plan:
