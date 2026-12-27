@@ -200,6 +200,8 @@ def main():
     stock_ports = ['MPK mini IV MIDI Port', 'MPK mini IV DAW Port', 'MPK mini IV Plugin Port',
                    'MPK mini IV Software Control Port', 'IAC Driver Bus 1']
     check('stock firmware: its MIDI Port picked', mpk4_flash.pick_midi_port(stock_ports) == 'MPK mini IV MIDI Port')
+    check('a None among the port names is ignored (some mido builds list one)',
+          mpk4_flash.pick_midi_port(stock_ports + [None]) == 'MPK mini IV MIDI Port')
     check('OPEN MPK4 firmware: its port picked', mpk4_flash.pick_midi_port(['OPEN MPK4 MIDI Port', 'IAC Driver Bus 1'])
           == 'OPEN MPK4 MIDI Port')
     check('OPEN MPK4 firmware, host without jack names: picked', mpk4_flash.pick_midi_port(['OPEN MPK4']) == 'OPEN MPK4')

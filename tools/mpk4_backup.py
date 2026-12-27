@@ -17,7 +17,7 @@ TIMEOUT_S = 1.5
 
 
 def port(names, kind):
-    hits = [n for n in names if 'MPK mini IV' in n and 'MIDI Port' in n]
+    hits = [n for n in names if isinstance(n, str) and 'MPK mini IV' in n and 'MIDI Port' in n]   # mido may list None
     if len(hits) != 1: sys.exit(f'need exactly one "MPK mini IV MIDI Port" {kind}, found {hits}')
     return hits[0]
 
@@ -33,10 +33,10 @@ def payload(msg):
 def main():
     root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'backup', 'programs',
                         time.strftime('%Y%m%d-%H%M%S'))
-    os.makedirs(root)
     meta = {}
-    with mido.open_input(port(mido.get_input_names(), 'input')) as i, \
-         mido.open_output(port(mido.get_output_names(), 'output')) as o:
+    in_name, out_name = port(mido.get_input_names(), 'input'), port(mido.get_output_names(), 'output')
+    os.makedirs(root)
+    with mido.open_input(in_name) as i, mido.open_output(out_name) as o:
         for p in PROGRAMS:
             for _ in i.iter_pending(): pass
             o.send(mido.Message('sysex', data=HDR + [GET_PROGRAM, 0x00, 0x01, p]))

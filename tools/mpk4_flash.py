@@ -169,6 +169,7 @@ def enter_update(send):
 
 def pick_midi_port(names):
     """The unit's main MIDI port (stock or OPEN MPK4 firmware) among the host's port names; refuse unless exactly one."""
+    names = [n for n in names if isinstance(n, str)]   # some mido / rtmidi builds list a None among the ports
     unit = [n for n in names if any(p in n for p in L.PRODUCT_NAMES)]
     main = [n for n in unit if 'MIDI Port' in n] or unit
     if len(main) != 1:
