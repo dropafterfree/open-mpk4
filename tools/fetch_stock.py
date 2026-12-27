@@ -22,7 +22,7 @@ a cpio archive, an updater .dmg (macOS, mounted read-only for the read) or .app,
 image is stored as mpk4_layout.cache_dir()/MPKminiIV_<version>_stock.bin (~/.openmpk4, or $OPENMPK4_HOME), where
 mkimage, the flasher and the tests find it; with both versions present the newest is used.
 """
-import argparse, gzip, hashlib, os, ssl, struct, subprocess, sys, tempfile, urllib.error, urllib.request, zlib
+import argparse, gzip, hashlib, os, plistlib, ssl, struct, subprocess, sys, tempfile, urllib.error, urllib.request, zlib
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -167,6 +167,18 @@ def stock_from(blob, depth=0):
     return blob
 
 
+def existing_mounts(dmg):
+    """Mount points of `dmg` if it is already attached (hdiutil refuses a second attach of a busy image)."""
+    try:
+        out = subprocess.run(['hdiutil', 'info', '-plist'], capture_output=True, check=True).stdout
+        images = plistlib.loads(out).get('images', [])
+    except (OSError, subprocess.CalledProcessError, plistlib.InvalidFileException, ValueError):
+        return []
+    real = os.path.realpath(dmg)
+    return [e['mount-point'] for i in images if os.path.realpath(i.get('image-path', '')) == real
+            for e in i.get('system-entities', []) if e.get('mount-point')]
+
+
 def read_source(path):
     """The bytes to look for the stock image in: the file itself, or for an updater .app folder (or a .dmg, macOS only,
     mounted read-only for the read and always detached) the one .bin in it that is a pinned stock image."""
@@ -183,6 +195,8 @@ def read_source(path):
     if not path.lower().endswith('.dmg'):
         with open(path, 'rb') as f: return f.read()
     if sys.platform != 'darwin': raise FetchError('a .dmg can only be opened on macOS: copy the .bin out of its .app')
+    mounted = existing_mounts(path)
+    if mounted: return from_folder(mounted[0])      # already attached (e.g. the updater is running from it): reuse
     with tempfile.TemporaryDirectory(prefix='openmpk4-dmg-') as mnt:
         p = subprocess.run(['hdiutil', 'attach', '-nobrowse', '-readonly', '-noverify', '-mountpoint', mnt, path],
                            input=b'', capture_output=True, check=False)
