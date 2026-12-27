@@ -50,7 +50,8 @@ You need Python 3.10+ and `python3 -m pip install mido python-rtmidi hidapi`.
 
 ```sh
 git clone https://github.com/giusmarci/open-mpk4.git && cd open-mpk4
-python3 tools/fetch_stock.py          # Akai's stock image, from Akai's own installer, verified (never shipped here)
+python3 tools/fetch_stock.py          # Akai's stock image (01.41), from Akai's own installer, verified (never shipped here)
+                                      # for 01.43: --from-file "MPK mini IV Firmware Updater For Firmware 01.43 ... .dmg"
 ```
 
 Get `openmpk4_<version>_app_package.bin` from [Releases](https://github.com/giusmarci/open-mpk4/releases), or build it
@@ -92,6 +93,9 @@ Steps:
 4. Get Akai's stock firmware image (it is never shipped by this project; the tool downloads only the firmware piece
    from Akai's own public installer and verifies it): python3 tools/fetch_stock.py
    It must end with "stock image OK". Check any time with: python3 tools/fetch_stock.py --check
+   That download is firmware 01.41. Akai's installer no longer carries the firmware from Studio Instrument Collection
+   1.3.0.8 on; it is in Akai's separate "MPK mini IV Firmware Updater For Firmware 01.43" download. For 01.43 (or if
+   the download fails) use it: python3 tools/fetch_stock.py --from-file "<the updater .dmg, or its .app>"
 5. Get the firmware, one of:
    a. Download openmpk4_<version>_app_package.bin from https://github.com/giusmarci/open-mpk4/releases into the folder.
    b. Build it: cd firmware, then make, then cd .. (the result is firmware/build/openmpk4_app_package.bin).

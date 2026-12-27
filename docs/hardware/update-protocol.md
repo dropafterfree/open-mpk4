@@ -225,6 +225,15 @@ App `main` 0x0802CED4, right after setting VTOR to 0x0800C000 (0x0801D460):
 - Byte 0x5FFF / 0xBFFF is the bootloader's version marker: **0x06** in both v1.41 and v1.27, so the v1.41 app does not
   replace a v1.27 bootloader (the two differ in 664 bytes, same protocol constants). A unit that shipped with v1.27
   keeps that bootloader. [H for the images, M for what a given unit has]
+- v1.43 (Akai's updater 1.0.15) has the same marker (0x06 live and staged), so it does not replace a v1.27 / v1.41
+  bootloader either. Compared with v1.41 [H, static + emulated, no device]: 271 functions, 245 identical, 25 differ
+  only in encoding (add.w/adds, pc-relative offsets); the HID dispatcher (C1-C4) is identical and the erase / write /
+  commit function is identical once its literal pool is resolved (four read-only-data pointers moved by -0x20); the
+  read-only data is the same bar pointer low bytes (USB descriptors, VID/PID, bcdDevice 0x0200 unchanged); an emulated
+  boot makes 157,889 identical hardware accesses in the same order. All 16 EVIDENCE constants are read from its code
+  (mpk4_layout.EVIDENCE_ADDR). The stock v1.43 app makes the same 101,634 hardware accesses at init as v1.41
+  (tools/re/hwtrace.py), and its backup page, data region, app-valid packet and settings page are byte-identical to
+  v1.41's except the version bytes 0x3FFF6/7 (0x0141 -> 0x0143) and the checksum.
 - Brick scenarios: (1) an image whose 0x6000-0xBFFF is not a genuine bootloader with a marker ≠ 0x06/0xFF: the next
   boot of the stock app overwrites the real bootloader; (2) power loss during that copy (~12 erases + 6144 word
   programs). Both need SWD (or the MCU ROM bootloader, hardware map §10) to recover.

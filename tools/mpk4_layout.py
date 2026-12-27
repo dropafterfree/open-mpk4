@@ -37,21 +37,30 @@ PRODUCT_NAMES = ('MPK mini IV', 'OPEN MPK4')
 SRAM = (0x20000000, 0x20018000)  # AT32F405: 96 KiB SRAM [M]; the stock app uses up to 0x200115F0
 
 # sha256 of image[0:STAGE[1]] (bootloader + staged copy) of genuine Akai images. Both are the same
-# protocol (identical constants, marker 0x06); v1.41 is the one our images carry.
+# protocol (identical constants, marker 0x06); v1.41 and v1.43 are the ones our images can be built from. v1.43's code
+# is the same bootloader rebuilt: every EVIDENCE constant is loaded by the same instruction in the same order, a few
+# bytes lower (EVIDENCE_ADDR).
 KNOWN_STOCK_BOOT = {
     '709d90ac544a9f5c4f1aced836b363d7d292be2582f54c37e75dc5aa6f8e64d0': 'v1.41',
+    'c8bb122f6d91697a24aac027281515d2b2305fb57c442a7a2f987311e0b77966': 'v1.43',
     '92a9955a46aa72c9570edb3b607d6f23ed1e2857b2c2b129e0b389b216a360c7': 'v1.27',
 }
 
 # sha256 of the whole genuine Akai stock image every OPEN MPK4 image is assembled from (its bootloader + staged copy,
 # app-valid packet and settings pages are copied from it). It is Akai's own file: never distributed by this project;
 # tools/fetch_stock.py takes it from Akai's public installer (or a file the user has) and checks it against this pin.
-STOCK_NAME = 'MPKminiIV_v1.41_stock.bin'
-KNOWN_STOCK_IMAGE = {'d196bc38d1f55b53c6ecc49c2401db0f94fc682b3317aa4f0af501c9c9db4c19': 'v1.41'}
+# Akai's updater app for 01.43 carries the v1.43 one (AD41_ICYH113M17_Y1-43_6043.bin); the 1.3.0.8 Studio Instrument
+# Collection installer carries no firmware at all.
+KNOWN_STOCK_IMAGE = {
+    'd196bc38d1f55b53c6ecc49c2401db0f94fc682b3317aa4f0af501c9c9db4c19': 'v1.41',
+    '4425879b3ec23f5febd6e2134844dc4c6aaa220600602d5c3803b79ac7cdab97': 'v1.43',
+}
+STOCK_NAMES = {v: f'MPKminiIV_{v}_stock.bin' for v in KNOWN_STOCK_IMAGE.values()}
+STOCK_NAME = STOCK_NAMES['v1.41']   # kept for callers that predate v1.43
 
 SYSEX_ENTER_UPDATE = bytes([0xF0, 0x47, 0x00, 0x5D, 0x74, 0x00, 0x00, 0xF7])
 
-# Bootloader instructions (v1.41, absolute addresses) whose literal-pool value is the constant.
+# Bootloader instructions (v1.41, absolute addresses; see EVIDENCE_ADDR for v1.43) whose literal-pool value is the constant.
 EVIDENCE = {
     'erase_start': (0x08004512, BASE + ERASE[0]),
     'erase_end': (0x08004516, BASE + ERASE[1]),
@@ -69,6 +78,28 @@ EVIDENCE = {
     'app_reset_vector': (0x08004DBE, BASE + APP + 4),
     'marker_live': (0x080047F2, BASE + BOOT_MARKER),
     'marker_staged': (0x080047F6, BASE + STAGE_MARKER),
+}
+
+# Where each EVIDENCE load sits in the other known bootloaders (v1.41's are the addresses in EVIDENCE).
+EVIDENCE_ADDR = {
+    'v1.43': {
+        'erase_start': 0x080044ee,
+        'erase_end': 0x080044f2,
+        'write_min': 0x0800456a,
+        'write_max': 0x0800458a,
+        'direct_write_end': 0x08004620,
+        'stage_page': 0x08004664,
+        'tail_packet': 0x080046a0,
+        'preserve_tail': 0x080046f0,
+        'layout_byte': 0x080046d2,
+        'version_major': 0x0800488a,
+        'version_minor': 0x08004892,
+        'app_valid_hi': 0x08004d14,
+        'app_valid_lo': 0x08004d1e,
+        'app_reset_vector': 0x08004d9e,
+        'marker_live': 0x080047d2,
+        'marker_staged': 0x080047d6,
+    },
 }
 
 
@@ -92,7 +123,8 @@ def _ldr_literal(img, addr):
 
 def derive_from_bootloader(img):
     """{name: (read, expected)} for every EVIDENCE entry, read from the image's bootloader code."""
-    return {k: (_ldr_literal(img, a), v) for k, (a, v) in EVIDENCE.items()}
+    addr = EVIDENCE_ADDR.get(KNOWN_STOCK_BOOT.get(boot_hash(img)), {})
+    return {k: (_ldr_literal(img, addr.get(k, a)), v) for k, (a, v) in EVIDENCE.items()}
 
 
 def boot_hash(img):
@@ -192,11 +224,18 @@ def cache_dir():
     return os.environ.get('OPENMPK4_HOME') or os.path.join(os.path.expanduser('~'), '.openmpk4')
 
 
+def stock_name(img):
+    """The file name an image is kept under: MPKminiIV_<version>_stock.bin."""
+    return STOCK_NAMES[KNOWN_STOCK_IMAGE[hashlib.sha256(img).hexdigest()]]
+
+
 def stock_candidates():
-    """Where the stock image is looked for, in order: the repo's own backup copy (private checkouts), then the cache."""
+    """Where the stock image is looked for, in order: the repo's own backup copies (private checkouts), then the
+    cache; the newest firmware first (v1.43, then v1.41)."""
     here = os.path.dirname(os.path.abspath(__file__))
-    return [os.path.normpath(os.path.join(here, '..', 'backup', 'firmware', STOCK_NAME)),
-            os.path.join(cache_dir(), STOCK_NAME)]
+    names = sorted(STOCK_NAMES.values(), reverse=True)
+    return ([os.path.normpath(os.path.join(here, '..', 'backup', 'firmware', n)) for n in names] +
+            [os.path.join(cache_dir(), n) for n in names])
 
 
 def stock_errors(img):
